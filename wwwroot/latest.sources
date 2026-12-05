@@ -3,5 +3,4 @@ Types: deb
 URIs: https://xlionjuan.github.io/rustdesk-apt-repo-latest
 Suites: main
 Components: main
-Signed-By: /usr/share/keyrings/xlion-repo.gpg
-
+Signed-By: /usr/share/keyrings/xlion-repo.pgp
