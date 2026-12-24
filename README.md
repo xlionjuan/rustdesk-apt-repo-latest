@@ -23,11 +23,13 @@ The download and verification logic is handled by [xlion-repo-utils-gh](https://
 
 ## Architectures
 
-This repo provides the following three architectures
+This repo provides the following architectures:
 
 * `amd64`  (x86_64)
 * `arm64`  (aarch64)
-* `armhf`  (armv7, desktop only, sciter version)
+* `riscv64`  (desktop only)
+* `armhf`  (armv7; desktop is sciter version only)
+* `i386`  (RustDesk Server only)
 
 ## Update frequency
 

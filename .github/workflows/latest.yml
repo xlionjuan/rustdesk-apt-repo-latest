@@ -18,7 +18,6 @@ on:
 
 env:
   REPO_NAME: xlion-rustdesk-latest-apt-repo
-  CODENAME: main
   COMPONENTS: main
   DISTRIBUTION: main
 
@@ -77,51 +76,54 @@ jobs:
             WORKFOLDER: ${{ env.WORKFOLDER_KEYRING }}
           run: |
             set -euo pipefail
-            xlion-repo-utils-gh --workfolder $WORKFOLDER --repo xlionjuan/xlion-repo-archive-keyring
+            xlion-repo-utils-gh --workfolder "$WORKFOLDER" --repo xlionjuan/xlion-repo-archive-keyring
 
         - name: Download keyring
           env:
             WORKFOLDER: ${{ env.WORKFOLDER_KEYRING }}
           run: |
             set -euo pipefail
-            cd $WORKFOLDER
-            cat dl_urls.txt | wget2 --input-file=-
-            xlion-repo-utils-gh --verify --workfolder $WORKFOLDER
+            cd "$WORKFOLDER"
+            grep -E '\.deb$' dl_urls.txt | wget2 --input-file=-
+            xlion-repo-utils-gh --verify --workfolder "$WORKFOLDER"
+
+        - name: Verify Keyring
+          env:
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            WORKFOLDER: ${{ env.WORKFOLDER_KEYRING }}
+          run: |
+            set -euo pipefail
+            cd "$WORKFOLDER"
+            gh attestation verify --owner xlionjuan --predicate-type 'https://in-toto.io/attestation/release' xlion-repo-archive-keyring*
 
         - name: Copy keyring to current folder
           env:
             WORKFOLDER: ${{ env.WORKFOLDER_KEYRING }}
           run: |
             set -euo pipefail
-            cp -r $WORKFOLDER/*.deb .
-
-        - name: Verify Keyring
-          env:
-            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          run: |
-            set -euo pipefail
-            gh attestation verify --owner xlionjuan --predicate-type 'https://in-toto.io/attestation/release' xlion-repo-archive-keyring*
+            cp "$WORKFOLDER"/*.deb .
 
         - name: Bootstrap repo info for rustdesk/rustdesk
           env:
             WORKFOLDER: ${{ env.WORKFOLDER_RD }}
           run: |
             set -euo pipefail
-            xlion-repo-utils-gh --workfolder $WORKFOLDER --repo rustdesk/rustdesk
+            xlion-repo-utils-gh --workfolder "$WORKFOLDER" --repo rustdesk/rustdesk
 
         - name: Download RustDesk
           env:
             WORKFOLDER: ${{ env.WORKFOLDER_RD }}
           run: |
             set -euo pipefail
-            cd $WORKFOLDER
-            RUSTDESK_URL_AMD64=$(cat dl_urls.txt | grep '\.deb' | grep x86_64 | grep -v sciter)
-            RUSTDESK_URL_ARM64=$(cat dl_urls.txt | grep '\.deb' | grep aarch64 | grep -v sciter)
-            RUSTDESK_URL_ARMHF=$(cat dl_urls.txt | grep '\.deb' | grep armv7)
+            cd "$WORKFOLDER"
+            RUSTDESK_URL_AMD64=$(grep -E '\.deb$' dl_urls.txt | grep x86_64 | grep -v sciter)
+            RUSTDESK_URL_ARM64=$(grep -E '\.deb$' dl_urls.txt | grep aarch64 | grep -v sciter)
+            RUSTDESK_URL_ARMHF=$(grep -E '\.deb$' dl_urls.txt | grep armv7)
+            RUSTDESK_URL_RISCV64=$(grep -E '\.deb$' dl_urls.txt | grep riscv64 | grep -v sciter)
 
-            wget2 "$RUSTDESK_URL_AMD64" "$RUSTDESK_URL_ARM64" "$RUSTDESK_URL_ARMHF"
+            wget2 "$RUSTDESK_URL_AMD64" "$RUSTDESK_URL_ARM64" "$RUSTDESK_URL_ARMHF" "$RUSTDESK_URL_RISCV64"
 
-            xlion-repo-utils-gh --verify --workfolder $WORKFOLDER
+            xlion-repo-utils-gh --verify --workfolder "$WORKFOLDER"
 
         - name: Copy RustDesk to current folder
           env:
@@ -129,24 +131,24 @@ jobs:
           run: |
             set -euo pipefail
             mkdir -p ori
-            cp -r $WORKFOLDER/*.deb ./ori
+            cp "$WORKFOLDER"/*.deb ./ori/
 
         - name: Bootstrap repo info for rustdesk/rustdesk-server
           env:
             WORKFOLDER: ${{ env.WORKFOLDER_RD_SERV }}
           run: |
             set -euo pipefail
-            xlion-repo-utils-gh --workfolder $WORKFOLDER --repo rustdesk/rustdesk-server
+            xlion-repo-utils-gh --workfolder "$WORKFOLDER" --repo rustdesk/rustdesk-server
 
         - name: Download RustDesk Server
           env:
             WORKFOLDER: ${{ env.WORKFOLDER_RD_SERV }}
           run: |
             set -euo pipefail
-            cd $WORKFOLDER
-            cat dl_urls.txt | grep '\.deb' | wget2 --input-file=-
+            cd "$WORKFOLDER"
+            grep -E '\.deb$' dl_urls.txt | wget2 --input-file=-
 
-            xlion-repo-utils-gh --verify --workfolder $WORKFOLDER
+            xlion-repo-utils-gh --verify --workfolder "$WORKFOLDER"
 
         - name: Copy RustDesk Server to current folder
           env:
@@ -154,7 +156,7 @@ jobs:
           run: |
             set -euo pipefail
             mkdir -p ori
-            cp -r $WORKFOLDER/*.deb ./ori
+            cp "$WORKFOLDER"/*.deb ./ori/
 
         - name: Create rustdesk-server-meta
           run: dpkg-deb --build rustdesk-server-meta rustdesk-server-meta.deb
@@ -184,8 +186,8 @@ jobs:
         - name: Copy wwwroot to aptly public folder
           run: |
             set -euo pipefail
-            mkdir -p $HOME/.aptly/public
-            cp -r wwwroot/* $HOME/.aptly/public
+            mkdir -p "$HOME/.aptly/public"
+            cp -R wwwroot/* "$HOME/.aptly/public"
 
         - name: Output summary
           run: |
@@ -213,7 +215,7 @@ jobs:
         - name: Download aptly workspace
           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
           with:
-            pattern: aptly-workspace
+            name: aptly-workspace
             path: ~/.aptly
 
         - name: Import GPG Key
@@ -243,13 +245,14 @@ jobs:
           if: always()
           run: |
             set -euo pipefail
-            rm -rf "$GNUPGHOME" || true
+            if [ -n "${GNUPGHOME:-}" ]; then rm -rf "$GNUPGHOME" || true; fi
+            if [ -n "${SEQUOIA_HOME:-}" ]; then rm -rf "$SEQUOIA_HOME" || true; fi
 
         - name: Ensure publish path has no '.'
           run: |
             set -euo pipefail
             mkdir -p /tmp/public
-            cp -r ~/.aptly/public/* /tmp/public
+            cp -R ~/.aptly/public/* /tmp/public
 
         - name: Output summary
           run: |
@@ -298,9 +301,8 @@ jobs:
         - name: Download artifact
           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
           with:
-            pattern: cf_r2
+            name: cf_r2
             path: src-dir/latest
-            merge-multiple: true
 
         - name: Upload to Cloudflare R2
           uses: ryand56/r2-upload-action@33ebb7a494b3a8a3c5ed2ea6bbdc72e707090317 # v1.5
